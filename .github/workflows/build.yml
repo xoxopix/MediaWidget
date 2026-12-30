@@ -1,0 +1,38 @@
+name: Build MediaWidget
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Compile resource and MediaWidget.exe
+        shell: cmd
+        run: |
+          echo 1 ICON "music.ico" > app.rc
+          rc /nologo app.rc
+          cl /nologo /std:c++20 /EHsc /O2 /MT /W3 /DUNICODE /D_UNICODE MediaWidget.cpp app.res /Fe:MediaWidget.exe /link /SUBSYSTEM:WINDOWS d2d1.lib windowscodecs.lib shlwapi.lib shell32.lib ole32.lib oleaut32.lib runtimeobject.lib user32.lib gdi32.lib advapi32.lib uuid.lib
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MediaWidget
+          path: MediaWidget.exe
+
+      - name: Update v1.0.0 Release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.0 MediaWidget.exe --clobber

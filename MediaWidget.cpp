@@ -874,7 +874,7 @@ void DrawProgressArc(ID2D1DCRenderTarget* rt, ID2D1Brush* brush,
 
 void UpdateAnimTimer(bool isPlaying, double durationSec) {
     if (!g_card.hwnd) return;
-    bool shouldShow = g_card.isHovered || !g_card.hasArt || !isPlaying;
+    bool shouldShow = g_card.isHovered || !g_card.hasArt;
     float targetAlpha = shouldShow ? 1.0f : 0.0f;
     bool fading = std::fabs(g_card.controlsAlpha - targetAlpha) > 0.01f;
 
@@ -1439,12 +1439,7 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
         case WM_TIMER:
             if (wParam == kTimerAnim) {
-                bool playing = false;
-                {
-                    std::lock_guard<std::mutex> lk(g_mediaMtx);
-                    playing = g_mediaState.isPlaying;
-                }
-                bool shouldShow = g_card.isHovered || !g_card.hasArt || !playing;
+                bool shouldShow = g_card.isHovered || !g_card.hasArt;
                 float targetAlpha = shouldShow ? 1.0f : 0.0f;
                 if (g_card.controlsAlpha < targetAlpha) {
                     g_card.controlsAlpha = std::min(targetAlpha, g_card.controlsAlpha + 0.12f);
