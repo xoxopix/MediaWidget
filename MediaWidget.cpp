@@ -311,7 +311,8 @@ bool FocusProcessByExeName(std::wstring const& exeName) {
                 return TRUE;
             }
             RECT rc{};
-            if (!GetWindowRect(hwnd, &rc) || (rc.right - rc.left) < 50 || (rc.bottom - rc.top) < 50) {
+            if (!IsIconic(hwnd) &&
+                (!GetWindowRect(hwnd, &rc) || (rc.right - rc.left) < 50 || (rc.bottom - rc.top) < 50)) {
                 return TRUE;
             }
             DWORD wpid = 0;
@@ -591,8 +592,14 @@ void MediaWorkerProc() {
                         bool playing = info && info.PlaybackStatus() ==
                                                    wmc::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
                         if (act == 1) {
-                            if (playing) session.TryPauseAsync().get();
-                            else session.TryPlayAsync().get();
+                            bool ok = false;
+                            if (info && info.Controls() && info.Controls().IsPlayPauseToggleEnabled()) {
+                                ok = session.TryTogglePlayPauseAsync().get();
+                            }
+                            if (!ok) {
+                                if (playing) session.TryPauseAsync().get();
+                                else session.TryPlayAsync().get();
+                            }
                         } else if (act == 2) {
                             g_aimpElapsedSec = 0.0;
                             session.TrySkipNextAsync().get();
@@ -1360,7 +1367,7 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 RenderCard(false);
             }
 
-            if (g_card.dragging && !g_card.locked && (wParam & MK_LBUTTON)) {
+            if (g_card.dragging && g_card.pressBtn < 0 && !g_card.locked && (wParam & MK_LBUTTON)) {
                 POINT cur{};
                 GetCursorPos(&cur);
                 int dx = cur.x - g_card.dragStartScreen.x;
@@ -1419,7 +1426,13 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
         case WM_LBUTTONDBLCLK: {
             POINT ptClient{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
-            if (HitTestControlButton(ptClient) < 0) {
+            int btn = HitTestControlButton(ptClient);
+            if (btn >= 0) {
+                g_card.pressBtn = btn;
+                g_card.movedDuringPress = false;
+                g_card.dragging = true;
+                SetCapture(hwnd);
+            } else {
                 std::wstring appId;
                 {
                     std::lock_guard<std::mutex> lk(g_mediaMtx);
