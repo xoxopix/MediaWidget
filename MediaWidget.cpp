@@ -1398,12 +1398,21 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
         case WM_LBUTTONDOWN: {
             POINT ptClient{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
-            g_card.pressBtn = HitTestControlButton(ptClient);
-            g_card.movedDuringPress = false;
-            g_card.dragging = !g_card.locked || g_card.pressBtn >= 0;
-            GetCursorPos(&g_card.dragStartScreen);
-            g_card.dragStartWnd = {g_card.x, g_card.y};
-            if (g_card.dragging) SetCapture(hwnd);
+            int btn = HitTestControlButton(ptClient);
+            if (btn >= 0) {
+                int act = (btn == 0) ? 3 : (btn == 1) ? 1 : 2;
+                g_pendingAction.store(act);
+                if (g_mediaActionEvent) SetEvent(g_mediaActionEvent);
+                return 0;
+            }
+            if (!g_card.locked) {
+                g_card.pressBtn = -1;
+                g_card.movedDuringPress = false;
+                g_card.dragging = true;
+                GetCursorPos(&g_card.dragStartScreen);
+                g_card.dragStartWnd = {g_card.x, g_card.y};
+                SetCapture(hwnd);
+            }
             return 0;
         }
 
@@ -1415,22 +1424,12 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
 
         case WM_LBUTTONUP: {
             if (g_card.dragging) {
+                bool wasMoved = g_card.movedDuringPress;
                 g_card.dragging = false;
-                ReleaseCapture();
-                if (g_card.movedDuringPress) {
-                    SaveConfig();
-                } else if (g_card.pressBtn >= 0) {
-                    POINT ptClient{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
-                    if (HitTestControlButton(ptClient) == g_card.pressBtn) {
-                        int act = (g_card.pressBtn == 0) ? 3
-                                : (g_card.pressBtn == 1) ? 1
-                                                         : 2;
-                        g_pendingAction.store(act);
-                        if (g_mediaActionEvent) SetEvent(g_mediaActionEvent);
-                    }
-                }
-                g_card.pressBtn = -1;
                 g_card.movedDuringPress = false;
+                g_card.pressBtn = -1;
+                ReleaseCapture();
+                if (wasMoved) SaveConfig();
             }
             return 0;
         }
@@ -1439,10 +1438,9 @@ LRESULT CALLBACK CardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             POINT ptClient{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
             int btn = HitTestControlButton(ptClient);
             if (btn >= 0) {
-                g_card.pressBtn = btn;
-                g_card.movedDuringPress = false;
-                g_card.dragging = true;
-                SetCapture(hwnd);
+                int act = (btn == 0) ? 3 : (btn == 1) ? 1 : 2;
+                g_pendingAction.store(act);
+                if (g_mediaActionEvent) SetEvent(g_mediaActionEvent);
             } else {
                 std::wstring appId;
                 {
